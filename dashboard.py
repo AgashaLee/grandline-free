@@ -181,6 +181,16 @@ _CF_ANALYTICS = (
     "<!-- End Cloudflare Web Analytics -->"
 )
 
+# Google AdSense publisher snippet — injected into the <head> of every public
+# page for site verification and ad serving. Free site only (the paid tracker
+# is a separate deploy). Publisher: ca-pub-6273450671668512.
+_ADSENSE = (
+    '<script async src="https://pagead2.googlesyndication.com/pagead/js/'
+    'adsbygoogle.js?client=ca-pub-6273450671668512" crossorigin="anonymous"></script>'
+)
+# ads.txt — authorizes Google to sell this site's inventory (served at /ads.txt).
+_ADS_TXT = b"google.com, pub-6273450671668512, DIRECT, f08c47fec0942fa0\n"
+
 
 def _page(name: str) -> bytes:
     """Read an HTML page, filling in the site-wide funnel links.
@@ -192,6 +202,7 @@ def _page(name: str) -> bytes:
     html = (config.BASE_DIR / name).read_text(encoding="utf-8")
     html = (html.replace("{{TRACKER_URL}}", TRACKER_URL)
                 .replace("{{WHOP_URL}}", WHOP_STORE_URL))
+    html = html.replace("</head>", _ADSENSE + "</head>", 1)
     html = html.replace("</body>", _CF_ANALYTICS + "</body>")
     return html.encode("utf-8")
 
@@ -1478,7 +1489,7 @@ def _seo_shell(title: str, description: str, canonical: str, body: str,
         f'{_og_tags(title, description, canonical, image, og_type)}'
         '<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">'
         f'{schema}'
-        f'<style>{_SEO_CSS}</style></head><body>{nav}<main class="wrap">{body}</main>{foot}'
+        f'<style>{_SEO_CSS}</style>{_ADSENSE}</head><body>{nav}<main class="wrap">{body}</main>{foot}'
         # "Back" buttons use this: if we arrived from the target page (e.g. the
         # set list), go back through history so the browser restores the scroll
         # position; otherwise let the link navigate normally.
@@ -2320,6 +2331,7 @@ class Handler(BaseHTTPRequestHandler):
         session = self._bind_context()
         is_public = (path in PUBLIC_PAGES or path == "/carddetail.js"
                      or path.startswith("/assets/") or path == "/img"
+                     or path in ("/ads.txt", "/robots.txt", "/sitemap.xml")
                      or path == indexnow.KEY_PATH)
         if auth.WHOP_ENABLED and not session and not is_public:
             return self._gate()
@@ -2398,6 +2410,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         elif path == "/robots.txt":
             self._send(200, _ROBOTS, "text/plain; charset=utf-8")
+            return
+        elif path == "/ads.txt":
+            self._send(200, _ADS_TXT, "text/plain; charset=utf-8",
+                       cache_control="public, max-age=86400")
             return
         elif path == indexnow.KEY_PATH:
             # IndexNow ownership-verification key file (Bing/Yandex fetch this).
