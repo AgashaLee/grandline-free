@@ -54,6 +54,7 @@
     .header > div:last-child a{display:block}
     .header > div:last-child button{width:100%;padding:10px 8px}
     .header > div:last-child a:last-child{grid-column:1 / -1}
+    .header > div:last-child a[href="/news"]{grid-column:1 / -1}
   }
   @media(max-width:520px){
     .header > div:last-child{grid-template-columns:repeat(2,1fr)}
@@ -254,6 +255,7 @@
       <a href="/market"><button>📈 Market Watch</button></a>
       <a href="/meta"><button>🏆 Meta Decks</button></a>
       <a href="/deck-builder"><button class="primary">🛠️ Deck Builder</button></a>
+      <a href="/spoilers"><button>✨ New Cards</button></a>
       <a href="/news"><button>📰 News</button></a>
       <a href="{{WHOP_URL}}" target="_blank" rel="noopener"><button class="cta">★ Get the Tracker</button></a>
     </div>

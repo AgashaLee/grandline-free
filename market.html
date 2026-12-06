@@ -56,6 +56,7 @@
     .nav a{display:block}
     .nav button{width:100%;padding:10px 8px}
     .nav a:last-child{grid-column:1 / -1}
+    .nav a[href="/news"]{grid-column:1 / -1}
   }
   @media(max-width:520px){
     .nav{grid-template-columns:repeat(2,1fr)}
@@ -169,6 +170,7 @@
       <a href="/market"><button class="primary">📈 Market Watch</button></a>
       <a href="/meta"><button>🏆 Meta Decks</button></a>
       <a href="/deck-builder"><button>🛠️ Deck Builder</button></a>
+      <a href="/spoilers"><button>✨ New Cards</button></a>
       <a href="/news"><button>📰 News</button></a>
       <a href="{{WHOP_URL}}" target="_blank" rel="noopener"><button class="cta">★ Get the Tracker</button></a>
     </div>

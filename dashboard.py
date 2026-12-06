@@ -51,7 +51,7 @@ WHOP_STORE_URL = os.environ.get("WHOP_STORE_URL", "https://whop.com/grand-line-s
 
 #: Pages anyone may read without a Whop membership. Everything else (the
 #: tracker itself and the collection APIs) stays behind the gate.
-PUBLIC_PAGES = {"/", "/database", "/meta", "/news", "/market", "/deck-builder", "/privacy", "/terms", "/about"}
+PUBLIC_PAGES = {"/", "/database", "/meta", "/news", "/market", "/deck-builder", "/spoilers", "/privacy", "/terms", "/about"}
 PUBLIC_API = {"/api/database", "/api/meta", "/api/meta_ranking", "/api/news", "/api/market", "/api/price_history"}
 #: Collection-mutating endpoints. They only make sense for a logged-in user, so
 #: on the public (Whop-disabled) free deploy they are refused outright — the
@@ -1467,7 +1467,7 @@ def _seo_shell(title: str, description: str, canonical: str, body: str,
     nav = (
         '<header class="nav"><a class="brand" href="/">🏴‍☠️ Grand Line</a>'
         '<a href="/database">Card Database</a><a href="/market">Market Watch</a>'
-        '<a href="/meta">Meta Decks</a><a href="/news">News</a>'
+        '<a href="/meta">Meta Decks</a><a href="/spoilers">New Cards</a><a href="/news">News</a>'
         f'<a class="cta" href="{_h(WHOP_STORE_URL)}" target="_blank" rel="noopener">★ Get the Tracker</a></header>')
     foot = (
         '<footer class="foot"><div class="foot-row">'
@@ -2115,6 +2115,106 @@ def render_set_page(prefix: str) -> bytes | None:
                       image=cover, og_type="website")
 
 
+# Families spotlighted on the /spoilers (New & Upcoming) page, in display order,
+# with the human label for each. Keyed off the card_id prefix (OP17, EB04, ...).
+_SPOILER_FAMILIES = ("OP", "EB", "PRB", "ST")
+_FAMILY_LABEL = {"OP": "Main Booster", "EB": "Extra Booster",
+                 "PRB": "Premium Booster", "ST": "Starter Deck"}
+_PFX_RE = re.compile(r"^([A-Z]+?)(\d+)$")
+
+
+def _latest_set_prefixes(db) -> list[str]:
+    """The newest card_id prefix in each spotlighted family (e.g. OP17, EB04,
+    PRB02, ST36), returned in family display order.
+
+    Fully automatic: the daily importer (add_new_set) inserts a higher-numbered
+    set on its own, and this picks it up with no manual change -- that's what
+    makes the /spoilers page self-updating."""
+    best: dict[str, tuple[str, int]] = {}
+    for (pfx,) in db.execute(
+            "SELECT DISTINCT substr(card_id,1,instr(card_id,'-')-1) AS pfx "
+            "FROM cards WHERE instr(card_id,'-')>0"):
+        m = _PFX_RE.match(pfx or "")
+        if not m:
+            continue
+        fam, num = m.group(1), int(m.group(2))
+        if fam not in _SPOILER_FAMILIES:
+            continue
+        if fam not in best or num > best[fam][1]:
+            best[fam] = (pfx, num)
+    return [best[f][0] for f in _SPOILER_FAMILIES if f in best]
+
+
+def render_spoilers() -> bytes | None:
+    """Server-rendered, crawlable "New & Upcoming Cards" page: the newest set in
+    each family (main booster, extra booster, premium booster, starter deck),
+    each as a card grid. Self-updating -- shows whatever is newest in the catalog,
+    so freshly-revealed cards appear here as the daily importer adds them."""
+    db = get_db()
+    sections: list[str] = []
+    cover = ""
+    for pfx in _latest_set_prefixes(db):
+        rows = db.execute(
+            "SELECT card_id, name, image_url FROM cards WHERE card_id LIKE ? "
+            "ORDER BY CASE card_type WHEN 'Leader' THEN 0 ELSE 1 END, card_id",
+            (pfx + "-%",)).fetchall()
+        if not rows:
+            continue
+        rows = [dict(r) for r in rows]
+        set_name = _set_name_for(db, pfx)
+        fam = _PFX_RE.match(pfx).group(1)
+        label = _FAMILY_LABEL.get(fam, "Set")
+        n = len(rows)
+        if not cover:
+            cover = f"{_SITE_URL}/assets/{pfx}.jpg"
+        minis = "".join(
+            f'<a class="mini" href="/card/{_h(r["card_id"])}">'
+            + (f'<img src="{_h(r["image_url"])}" alt="{_h(_clean_card_name(r["name"]) or r["card_id"])} '
+               f'{_h(r["card_id"])} One Piece card" loading="lazy" onerror="this.style.display=\'none\'">'
+               if r["image_url"] else "")
+            + f'<div class="nm">{_h(_clean_card_name(r["name"]) or r["card_id"])}</div>'
+            + f'<div class="u">{_h(r["card_id"])}</div></a>'
+            for r in rows)
+        sections.append(
+            '<section style="margin:0 0 34px">'
+            '<div style="display:flex;align-items:baseline;justify-content:space-between;'
+            'gap:12px;flex-wrap:wrap;margin:0 0 6px">'
+            f'<h2 style="margin:0;font-size:20px">{_h(set_name)}</h2>'
+            f'<a href="/set/{_h(pfx)}" style="color:var(--gold);font-weight:600;font-size:13px;'
+            f'text-decoration:none;white-space:nowrap">View full {_h(pfx)} set →</a></div>'
+            f'<div class="sub">{_h(label)} · {_h(pfx)} · {n} cards</div>'
+            f'<div class="grid">{minis}</div></section>')
+
+    if not sections:
+        return None
+
+    intro = (
+        '<p style="color:var(--muted);font-size:14px;line-height:1.7;max-width:760px;margin:12px 0 26px">'
+        'The latest <strong style="color:var(--ink)">One Piece Card Game</strong> cards — the newest main '
+        'booster, extra booster, premium booster and starter deck in the game, with full card art. '
+        'New sets appear here automatically as they are revealed and added to our database, so check back '
+        'as each set rolls out. Click any card for its full effect text, printings and details, or open a '
+        "set's complete list.</p>")
+    body = (
+        '<div class="crumb"><a href="/">Home</a> / New &amp; Upcoming Cards</div>'
+        '<h1>New &amp; Upcoming Cards</h1>'
+        '<div class="sub">The newest One Piece Card Game sets</div>'
+        + intro + "".join(sections))
+    title = "New & Upcoming One Piece Card Game Cards — Latest Sets | Grand Line"
+    desc = ("The newest One Piece Card Game cards and sets — latest main booster, extra booster and starter "
+            "decks with full card art. New cards added automatically as they are revealed.")
+    canonical = f"{_SITE_URL}/spoilers"
+    crumbs = {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{_SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": "New & Upcoming Cards", "item": canonical},
+        ],
+    }
+    return _seo_shell(title, desc, canonical, body, _jsonld(crumbs),
+                      image=(cover or f"{_SITE_URL}/assets/OP01.jpg"), og_type="website")
+
+
 def render_sitemap() -> bytes:
     """XML sitemap listing the main pages + every card and leader page, so
     Google can discover and index them all (they aren't in the nav).
@@ -2138,7 +2238,7 @@ def render_sitemap() -> bytes:
     # (loc, lastmod) pairs.
     entries: list[tuple[str, str]] = [
         (_SITE_URL + p, today)
-        for p in ("/", "/database", "/market", "/meta", "/deck-builder", "/news", "/about", "/privacy", "/terms")]
+        for p in ("/", "/database", "/market", "/meta", "/deck-builder", "/spoilers", "/news", "/about", "/privacy", "/terms")]
     try:
         # Exclude variant-printing codes (e.g. P-029_R1): those URLs 301-redirect
         # to the base card, so listing them in the sitemap just advertises
@@ -2359,6 +2459,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         elif path == "/deck-builder":
             self._send(200, _page("deckbuilder.html"), "text/html; charset=utf-8")
+            return
+        elif path == "/spoilers":
+            body = render_spoilers()
+            self._send(200, body, "text/html; charset=utf-8") if body else \
+                self._send(404, b"Not found", "text/plain")
             return
         elif path == "/img":
             # Same-origin card-image proxy for the Deck Builder's image export.
