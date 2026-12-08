@@ -28,6 +28,7 @@ import auth
 import indexnow
 from cache import JsonCache
 from cli import _parse_idr, _looks_like_card_code
+from guides_content import GUIDES
 from portfolio import (
     CollectionChanged,
     Holding,
@@ -51,7 +52,7 @@ WHOP_STORE_URL = os.environ.get("WHOP_STORE_URL", "https://whop.com/grand-line-s
 
 #: Pages anyone may read without a Whop membership. Everything else (the
 #: tracker itself and the collection APIs) stays behind the gate.
-PUBLIC_PAGES = {"/", "/database", "/meta", "/news", "/market", "/deck-builder", "/spoilers", "/privacy", "/terms", "/about"}
+PUBLIC_PAGES = {"/", "/database", "/meta", "/news", "/market", "/deck-builder", "/spoilers", "/guides", "/privacy", "/terms", "/about"}
 PUBLIC_API = {"/api/database", "/api/meta", "/api/meta_ranking", "/api/news", "/api/market", "/api/price_history"}
 #: Collection-mutating endpoints. They only make sense for a logged-in user, so
 #: on the public (Whop-disabled) free deploy they are refused outright — the
@@ -1467,7 +1468,8 @@ def _seo_shell(title: str, description: str, canonical: str, body: str,
     nav = (
         '<header class="nav"><a class="brand" href="/">🏴‍☠️ Grand Line</a>'
         '<a href="/database">Card Database</a><a href="/market">Market Watch</a>'
-        '<a href="/meta">Meta Decks</a><a href="/spoilers">New Cards</a><a href="/news">News</a>'
+        '<a href="/meta">Meta Decks</a><a href="/spoilers">New Cards</a>'
+        '<a href="/guides">Guides</a><a href="/news">News</a>'
         f'<a class="cta" href="{_h(WHOP_STORE_URL)}" target="_blank" rel="noopener">★ Get the Tracker</a></header>')
     foot = (
         '<footer class="foot"><div class="foot-row">'
@@ -1475,6 +1477,7 @@ def _seo_shell(title: str, description: str, canonical: str, body: str,
         'Bandai Namco or Toei Animation. Card images and names are the property of their respective '
         'owners. Some links are affiliate links — buying through them supports the site at no extra cost.</div>'
         '<nav class="foot-links">'
+        '<a href="/guides">Guides</a>'
         '<a href="https://en.onepiece-cardgame.com/rules/faq/" target="_blank" rel="noopener">Rules &amp; FAQ</a>'
         '<a href="/about">About</a>'
         '<a href="mailto:contact@grandline.id">Contact</a>'
@@ -2215,6 +2218,80 @@ def render_spoilers() -> bytes | None:
                       image=(cover or f"{_SITE_URL}/assets/OP01.jpg"), og_type="website")
 
 
+_GUIDES_BY_SLUG = {g["slug"]: g for g in GUIDES}
+
+
+def render_guides_index() -> bytes:
+    """Crawlable index of the original guide articles (/guides)."""
+    cards = "".join(
+        f'<a class="mini" href="/guides/{_h(g["slug"])}" style="text-align:left;padding:16px">'
+        f'<div class="u" style="font-size:15px;color:var(--ink);margin-bottom:6px">{_h(g["h1"])}</div>'
+        f'<div class="nm" style="white-space:normal;color:var(--muted);font-size:13px;line-height:1.6">{_h(g["lead"])}</div>'
+        f'<div style="color:var(--gold);font-weight:600;font-size:13px;margin-top:10px">Read guide →</div></a>'
+        for g in GUIDES)
+    body = (
+        '<div class="crumb"><a href="/">Home</a> / Guides</div>'
+        '<h1>One Piece Card Game Guides</h1>'
+        '<div class="sub">Original, beginner-friendly guides to the One Piece Card Game</div>'
+        '<p style="color:var(--muted);font-size:14px;line-height:1.7;max-width:760px;margin:12px 0 26px">'
+        'New to the <strong style="color:var(--ink)">One Piece Card Game</strong>, or sharpening up? '
+        'These plain-English guides cover the rules, how to read a card, building your first deck and '
+        'making sense of the competitive meta — then point you to the free tools to put it into practice.</p>'
+        f'<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">{cards}</div>')
+    title = "One Piece Card Game Guides — Rules, Cards & Deck Building | Grand Line"
+    desc = ("Beginner-friendly One Piece Card Game guides: the rules, how to read a card, "
+            "deck-building basics and understanding the meta. Free and original.")
+    canonical = f"{_SITE_URL}/guides"
+    crumbs = {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{_SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": "Guides", "item": canonical},
+        ],
+    }
+    return _seo_shell(title, desc, canonical, body, _jsonld(crumbs), og_type="website")
+
+
+def render_guide(slug: str) -> bytes | None:
+    """One original guide article (/guides/<slug>)."""
+    g = _GUIDES_BY_SLUG.get(slug)
+    if not g:
+        return None
+    canonical = f"{_SITE_URL}/guides/{slug}"
+    updated = g.get("updated", "")
+    body = (
+        '<div class="crumb"><a href="/">Home</a> / <a href="/guides">Guides</a> / '
+        f'{_h(g["h1"])}</div>'
+        f'<h1>{_h(g["h1"])}</h1>'
+        f'<div class="sub">{_h(g["lead"])}</div>'
+        + (f'<div class="sub" style="margin-top:-8px">Last updated: {_h(updated)}</div>' if updated else "")
+        + '<article class="guide" style="max-width:760px;font-size:15px;line-height:1.8;color:var(--ink)">'
+        + g["body"]
+        + '</article>'
+        '<p style="margin-top:28px"><a class="backbtn" href="/guides">← All guides</a></p>')
+    # Article schema marks this as genuine editorial content.
+    article = {
+        "@context": "https://schema.org", "@type": "Article",
+        "headline": g["h1"], "description": g["desc"],
+        "author": {"@type": "Organization", "name": "Grand Line"},
+        "publisher": {"@type": "Organization", "name": "Grand Line"},
+        "mainEntityOfPage": canonical,
+    }
+    if updated:
+        article["datePublished"] = updated
+        article["dateModified"] = updated
+    crumbs = {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{_SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": "Guides", "item": f"{_SITE_URL}/guides"},
+            {"@type": "ListItem", "position": 3, "name": g["h1"], "item": canonical},
+        ],
+    }
+    return _seo_shell(g["title"] + " | Grand Line", g["desc"], canonical, body,
+                      _jsonld(article) + _jsonld(crumbs), og_type="article")
+
+
 def render_sitemap() -> bytes:
     """XML sitemap listing the main pages + every card and leader page, so
     Google can discover and index them all (they aren't in the nav).
@@ -2238,7 +2315,8 @@ def render_sitemap() -> bytes:
     # (loc, lastmod) pairs.
     entries: list[tuple[str, str]] = [
         (_SITE_URL + p, today)
-        for p in ("/", "/database", "/market", "/meta", "/deck-builder", "/spoilers", "/news", "/about", "/privacy", "/terms")]
+        for p in ("/", "/database", "/market", "/meta", "/deck-builder", "/spoilers", "/guides", "/news", "/about", "/privacy", "/terms")]
+    entries += [(f"{_SITE_URL}/guides/{g['slug']}", today) for g in GUIDES]
     try:
         # Exclude variant-printing codes (e.g. P-029_R1): those URLs 301-redirect
         # to the base card, so listing them in the sitemap just advertises
@@ -2431,6 +2509,7 @@ class Handler(BaseHTTPRequestHandler):
         session = self._bind_context()
         is_public = (path in PUBLIC_PAGES or path == "/carddetail.js"
                      or path.startswith("/assets/") or path == "/img"
+                     or path.startswith("/guides/")
                      or path in ("/ads.txt", "/robots.txt", "/sitemap.xml")
                      or path == indexnow.KEY_PATH)
         if auth.WHOP_ENABLED and not session and not is_public:
@@ -2464,6 +2543,15 @@ class Handler(BaseHTTPRequestHandler):
             body = render_spoilers()
             self._send(200, body, "text/html; charset=utf-8") if body else \
                 self._send(404, b"Not found", "text/plain")
+            return
+        elif path == "/guides":
+            self._send(200, render_guides_index(), "text/html; charset=utf-8")
+            return
+        elif path.startswith("/guides/"):
+            slug = path[len("/guides/"):].strip("/")
+            body = render_guide(slug)
+            self._send(200, body, "text/html; charset=utf-8") if body else \
+                self._send(404, b"Guide not found", "text/plain")
             return
         elif path == "/img":
             # Same-origin card-image proxy for the Deck Builder's image export.
