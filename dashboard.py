@@ -1367,8 +1367,9 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:
 h1,h2,h3{font-family:'Fredoka',sans-serif;letter-spacing:-.01em}
 a{color:inherit;text-decoration:none}
 .nav{background:rgba(9,9,11,.85);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:50}
-.nav .brand{font-family:'Fredoka';font-weight:700;color:#fff;font-size:18px;margin-right:8px}
+.nav .brand{font-family:'Fredoka';font-weight:700;color:#fff;font-size:18px;margin-right:8px;border:none;padding:4px 0;flex:1 1 100%}
 .nav a{padding:7px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:600;color:var(--ink)}
+.nav a:not(.brand){flex:1 1 0;text-align:center;white-space:nowrap}
 .nav a.cta{background:var(--gold);color:#4a2f10;border-color:var(--gold)}
 .wrap{max-width:1000px;margin:28px auto;padding:0 20px}
 .crumb{color:var(--muted);font-size:12px;margin-bottom:12px}
