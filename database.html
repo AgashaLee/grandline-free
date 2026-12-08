@@ -44,7 +44,9 @@
           display:flex;align-items:center;justify-content:space-between;
           flex-wrap:wrap;gap:16px;position:sticky;top:0;z-index:100;}
   .header > div:first-child{display:flex;flex-direction:column;gap:2px;}
-  .header > div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+  .header > div:last-child{display:flex;gap:8px;flex-wrap:wrap;flex:1 1 100%}
+  .header > div:last-child a{flex:1 1 0}
+  .header > div:last-child button{width:100%;white-space:nowrap}
   /* When the window is too narrow to fit all nav buttons on one line, lay them
      out in an even grid instead of a ragged wrap: 6 section buttons in tidy
      rows, with the gold "Get the Tracker" CTA spanning full width underneath. */

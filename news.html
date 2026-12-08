@@ -48,7 +48,9 @@
     .header .logo { display: flex; flex-direction: column; gap: 2px; }
     .header .logo h1 { font-size: 22px; color: #fff; line-height: 1; font-weight: 600; }
     .header .logo span { color: var(--muted); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
-    .header .nav-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .header .nav-btns { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; }
+    .header .nav-btns a { flex: 1 1 0; }
+    .header .nav-btns button { width: 100%; white-space: nowrap; }
 
     .header .nav-btns button {
       padding: 8px 16px; border-radius: var(--radius-sm); border: 1px solid var(--line);
