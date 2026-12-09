@@ -1385,6 +1385,8 @@ h1{font-size:28px;color:#fff;margin-bottom:4px}
 .chip{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:12px}
 .chip b{color:var(--muted);font-weight:600;margin-right:4px}
 .traits{color:var(--muted);font-size:13px;margin-bottom:16px}
+.lead{color:var(--muted);font-size:14px;line-height:1.7;margin:2px 0 16px;max-width:640px}
+.lead b{color:var(--ink);font-weight:600}
 .traits b{color:var(--ink)}
 .traits a{color:#7dd3fc;text-decoration:none}
 .traits a:hover{text-decoration:underline}
@@ -1446,6 +1448,29 @@ def _jsonld(obj: dict) -> str:
             + '</script>')
 
 
+#: Sitewide brand identity for Google. Declaring the Organization + WebSite with
+#: every name variant ("GrandLine", "Grand Line TCG") as alternateName tells
+#: Google these are all the SAME brand -- which lifts ranking for our own-name
+#: searches ("grandline", "grand line tcg"). Emitted on every page.
+_BRAND_SCHEMA = (
+    _jsonld({
+        "@context": "https://schema.org", "@type": "Organization",
+        "name": _SITE_NAME,
+        "alternateName": ["GrandLine", "Grand Line TCG", "GrandLine TCG"],
+        "url": f"{_SITE_URL}/",
+        "logo": _OG_BANNER,
+        "description": ("Grand Line is a free One Piece Card Game database with "
+                        "card prices, meta decks and the latest news."),
+    })
+    + _jsonld({
+        "@context": "https://schema.org", "@type": "WebSite",
+        "name": _SITE_NAME,
+        "alternateName": ["GrandLine", "Grand Line TCG"],
+        "url": f"{_SITE_URL}/",
+    })
+)
+
+
 def _og_tags(title: str, description: str, url: str, image: str,
              og_type: str = "website") -> str:
     """Open Graph + Twitter Card meta so links unfurl with a title, blurb and
@@ -1492,7 +1517,7 @@ def _seo_shell(title: str, description: str, canonical: str, body: str,
         f'<link rel="canonical" href="{_h(canonical)}">'
         f'{_og_tags(title, description, canonical, image, og_type)}'
         '<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">'
-        f'{schema}'
+        f'{_BRAND_SCHEMA}{schema}'
         f'<style>{_SEO_CSS}</style>{_ADSENSE}</head><body>{nav}<main class="wrap">{body}</main>{foot}'
         # "Back" buttons use this: if we arrived from the target page (e.g. the
         # set list), go back through history so the browser restores the scroll
@@ -1837,6 +1862,7 @@ def render_card_page(code: str) -> bytes | None:
     if featured["price"] is not None:
         price = featured["price"]  # keep title/description in sync with the headline
     price_html = ""
+    jp_line = ""   # defined even when the price block below is skipped
     if featured["price"] is not None or jp:
         us = ""
         if featured["price"] is not None:
@@ -1857,6 +1883,41 @@ def render_card_page(code: str) -> bytes | None:
             else:
                 jp_line = f'<div class="jpline">Japan market · regular <b>¥{int(jp):,}</b></div>'
         price_html = f'{us}{jp_line}'
+
+    # One-sentence, auto-generated summary so each card page carries real
+    # descriptive text (not just stats/numbers) -- better for search, reads
+    # naturally on-page, and is correct for every card from its own data.
+    _color = (c.get("card_color") or "").strip()
+    _ctype = (c.get("card_type") or "").strip()
+    _setnm = (c.get("set_name") or set_disp or "").strip()
+    _lead = f"<b>{_h(name)} ({_h(code)})</b> is a " + (f"{_h(_color.lower())} " if _color else "") \
+        + (f"{_h(_ctype.lower())} card" if _ctype else "card")
+    if _setnm:
+        _lead += f" from the {_h(_setnm)} set"
+    _lead += " in the One Piece Card Game."
+    _facts = []
+    _cost, _power, _life = c.get("card_cost"), c.get("card_power"), c.get("life")
+    _cnt = str(c.get("counter") or "").strip("+")
+    if _ctype.lower() == "leader":
+        if _life not in (None, "", "-"):
+            _facts.append(f"{_h(_life)} life")
+    elif _cost not in (None, "", "-"):
+        _facts.append(f"a cost of {_h(_cost)}")
+    if _power not in (None, "", "-"):
+        _facts.append(f"{_h(_power)} power")
+    if _cnt.isdigit() and int(_cnt) > 0:
+        _facts.append(f"a +{int(_cnt)} counter")
+    if _facts:
+        _lead += " It has " + (_facts[0] if len(_facts) == 1
+                               else ", ".join(_facts[:-1]) + f" and {_facts[-1]}") + "."
+    if price:
+        _lead += f" Its current market price is about <b>${float(price):.2f}</b>"
+        if jp_line:
+            _lead += f" (¥{int(jp):,} in Japan)"
+        _lead += "."
+    if deck_n:
+        _lead += f" It appears in <b>{deck_n} meta deck{'s' if deck_n != 1 else ''}</b>."
+    lead_html = f'<p class="lead">{_lead}</p>'
 
     decks_html = ""
     if deck_n:
@@ -1890,7 +1951,7 @@ def render_card_page(code: str) -> bytes | None:
         f'onclick="return _goBack(\'/set/{_h(code.split("-")[0])}\')">← Back to {_h(set_disp)} cards</a>'
         f'<div class="top"><div>{img}</div><div>'
         f'<h1>{_h(name)}</h1><div class="sub">{_h(code)}{setline}</div>'
-        f'{price_html}<div class="chips">{"".join(chips)}</div>{traits_html}'
+        f'{price_html}{lead_html}<div class="chips">{"".join(chips)}</div>{traits_html}'
         f'{_buy_buttons_html(code, name)}'
         '<div class="buynote">Opens a marketplace search for this card. Prices vary by seller.</div>'
         f'</div></div>{effect_html}{decks_html}'
@@ -1906,7 +1967,7 @@ def render_card_page(code: str) -> bytes | None:
         "if(p)p.textContent=pr?('$'+parseFloat(pr).toFixed(2)):'—';"
         "if(l&&lb)l.textContent=pr?('US market · '+lb):(lb+' · no US price');"
         '}</script>')
-    title = f"{name} ({code}) — One Piece Card Price & Decks | Grand Line"
+    title = f"{name} ({code}) — One Piece TCG Price & Decks | Grand Line"
     desc = (f"{name} ({code}) One Piece Card Game price, stats and the meta decks that use it. "
             + (f"Market price ${float(price):.2f}. " if price else "")
             + "Compare prices and buy on Shopee, Tokopedia, TCGplayer & eBay.")
