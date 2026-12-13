@@ -1387,6 +1387,9 @@ h1{font-size:28px;color:#fff;margin-bottom:4px}
 .traits{color:var(--muted);font-size:13px;margin-bottom:16px}
 .lead{color:var(--muted);font-size:14px;line-height:1.7;margin:2px 0 16px;max-width:640px}
 .lead b{color:var(--ink);font-weight:600}
+.faq{display:flex;flex-direction:column;gap:14px}
+.qa .q{font-weight:700;color:var(--ink);font-size:14px;margin-bottom:3px}
+.qa .a{color:var(--muted);font-size:13px;line-height:1.6}
 .traits b{color:var(--ink)}
 .traits a{color:#7dd3fc;text-decoration:none}
 .traits a:hover{text-decoration:underline}
@@ -1927,6 +1930,76 @@ def render_card_page(code: str) -> bytes | None:
         decks_html = (f'<div class="box"><h2>Used in {deck_n} meta deck{"s" if deck_n!=1 else ""}</h2>'
                       f'<div class="chips">{chips2}</div></div>')
 
+    # --- FAQ (#4): a few common questions answered from the card's OWN data, so
+    # the answers self-update as prices/decks change. The plain-text answers also
+    # feed FAQPage structured data (built further down). Targets question-style
+    # searches ("how much does X cost", incl. non-English pricing intent).
+    faqs: list[tuple[str, str]] = []
+    if price:
+        _fa = f"The current market price of {name} ({code}) is about ${float(price):.2f} (US market)."
+        if jp_line:
+            _fa += f" In Japan it sells for around ¥{int(jp):,}."
+        faqs.append((f"How much does {name} ({code}) cost?", _fa))
+    else:
+        faqs.append((f"How much does {name} ({code}) cost?",
+                     f"{name} ({code}) is a One Piece Card Game card; prices vary by seller — "
+                     "use the Buy links on this page to see current listings."))
+    if deck_n:
+        _fa = f"{name} appears in {deck_n} tracked meta deck{'s' if deck_n != 1 else ''}"
+        _lnames = [(_clean_card_name(l["lname"]) or l["lid"]) for l in leaders[:3]]
+        if _lnames:
+            _fa += ", most often in " + (_lnames[0] if len(_lnames) == 1
+                    else ", ".join(_lnames[:-1]) + f" and {_lnames[-1]}") + " decks."
+        else:
+            _fa += "."
+        faqs.append((f"What decks use {name}?", _fa))
+    if _setnm:
+        _fa = f"{name} ({code}) is from the {_setnm} set in the One Piece Card Game."
+        if c.get("rarity"):
+            _fa += f" It is a {c['rarity']} card."
+        faqs.append((f"What set is {name} ({code}) from?", _fa))
+    faqs.append((f"Where can I buy {name}?",
+                 f"You can find {name} ({code}) on Shopee, Tokopedia, TCGplayer and eBay — "
+                 "use the Buy buttons on this page to search each marketplace."))
+    faq_rows = "".join(
+        f'<div class="qa"><div class="q">{_h(q)}</div><div class="a">{_h(a)}</div></div>'
+        for q, a in faqs)
+    faq_html = (f'<div class="box"><h2>Frequently asked questions</h2>'
+                f'<div class="faq">{faq_rows}</div></div>') if faqs else ""
+
+    # --- Related cards (#5): the cards that FOLLOW this one in the same set
+    # (wrapping around), so visitors keep browsing and internal-link strength is
+    # spread evenly across the set's long tail. Deterministic (not random), so
+    # Google sees stable links each crawl.
+    related_html = ""
+    try:
+        _setcards = [dict(r) for r in db.execute(
+            "SELECT card_id, name, image_url FROM cards WHERE card_id LIKE ? "
+            "AND image_url IS NOT NULL AND image_url<>'' ORDER BY card_id",
+            (code.split("-")[0] + "-%",)).fetchall()]
+    except Exception:
+        _setcards = []
+    _rel = []
+    if len(_setcards) > 1:
+        _ids = [r["card_id"] for r in _setcards]
+        _start = (_ids.index(code) + 1) if code in _ids else 0
+        for _i in range(len(_setcards)):
+            _r = _setcards[(_start + _i) % len(_setcards)]
+            if _r["card_id"] == code:
+                continue
+            _rel.append(_r)
+            if len(_rel) >= 8:
+                break
+    if _rel:
+        _rel_minis = "".join(
+            f'<a class="mini" href="/card/{_h(r["card_id"])}">'
+            f'<img src="{_h(r["image_url"])}" alt="{_h(_clean_card_name(r["name"]) or r["card_id"])} '
+            f'{_h(r["card_id"])} One Piece card" loading="lazy" onerror="this.style.display=\'none\'">'
+            f'<div class="nm">{_h(_clean_card_name(r["name"]) or r["card_id"])}</div>'
+            f'<div class="u">{_h(r["card_id"])}</div></a>' for r in _rel)
+        related_html = (f'<div class="box"><h2>More cards from {_h(set_disp)}</h2>'
+                        f'<div class="grid">{_rel_minis}</div></div>')
+
     # Main image = featured printing's art; thumbnails let visitors switch
     # between printings (art + price update together via a tiny inline script).
     main_src = featured["image"] or c.get("image_url") or ""
@@ -1954,7 +2027,7 @@ def render_card_page(code: str) -> bytes | None:
         f'{price_html}{lead_html}<div class="chips">{"".join(chips)}</div>{traits_html}'
         f'{_buy_buttons_html(code, name)}'
         '<div class="buynote">Opens a marketplace search for this card. Prices vary by seller.</div>'
-        f'</div></div>{effect_html}{decks_html}'
+        f'</div></div>{effect_html}{decks_html}{faq_html}{related_html}'
         '<p style="color:var(--muted);font-size:12px;margin-top:20px">'
         f'<a href="/set/{_h(code.split("-")[0])}" style="color:var(--gold)">'
         f'← Back to all {_h(set_disp)} cards</a></p>'
@@ -1998,9 +2071,16 @@ def render_card_page(code: str) -> bytes | None:
             {"@type": "ListItem", "position": 3, "name": f"{name} ({code})", "item": canonical},
         ],
     }
+    # FAQPage structured data from the same Q&As shown on the page (text must
+    # match the visible answers, which it does -- both come from `faqs`).
+    faq_schema = _jsonld({
+        "@context": "https://schema.org", "@type": "FAQPage",
+        "mainEntity": [{"@type": "Question", "name": q,
+                        "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs],
+    }) if faqs else ""
     # Google requires a Product to carry offers/review/aggregateRating; without a
     # price it would be flagged invalid, so only emit Product when it has an offer.
-    schema = (_jsonld(product) if "offers" in product else "") + _jsonld(crumbs)
+    schema = (_jsonld(product) if "offers" in product else "") + _jsonld(crumbs) + faq_schema
     return _seo_shell(title, desc, canonical, body, schema,
                       image=main_src, og_type="product")
 
