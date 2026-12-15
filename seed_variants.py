@@ -20,7 +20,7 @@ import requests
 from database import get_db
 
 BASE = "https://optcgapi.com/api"
-ENDPOINTS = ["allSetCards", "allSTCards", "allPromoCards"]
+ENDPOINTS = ["allSetCards", "allSTCards", "allPromos"]
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 # Markers in a card name that denote a visually-DISTINCT alternate printing.

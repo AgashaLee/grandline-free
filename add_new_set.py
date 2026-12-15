@@ -25,7 +25,7 @@ import requests
 from database import get_db, init_db
 
 BASE = "https://optcgapi.com/api"
-ENDPOINTS = ["allSetCards", "allSTCards", "allPromoCards"]
+ENDPOINTS = ["allSetCards", "allSTCards", "allPromos"]
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 # A printing whose name carries one of these is a variant, not the base card.

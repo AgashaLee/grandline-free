@@ -7,8 +7,7 @@ purely additive:
   2. APPEND one row per card into ``price_history`` (card_id, date, price).
   3. Refresh ``cards.market_price`` in place for cards we already have.
 
-It never drops a table and never inserts new cards, so it is safe to run daily
-even while ``allPromoCards`` is 404 (promos simply keep their existing price).
+It never drops a table and never inserts new cards, so it is safe to run daily.
 Re-running on the same day overwrites that day's rows (PK = card_id + date), so
 it is idempotent.
 
@@ -23,7 +22,7 @@ import requests
 from database import get_db
 
 BASE = "https://optcgapi.com/api"
-BULK_ENDPOINTS = ["allSetCards", "allSTCards", "allPromoCards"]
+BULK_ENDPOINTS = ["allSetCards", "allSTCards", "allPromos"]
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 

@@ -14,7 +14,7 @@ from database import get_db
 BASE = "https://optcgapi.com/api"
 # endpoint -> region label. All three are the English catalog (JP prices come
 # from Yuyu-tei on demand in the tracker; the catalog itself is region-agnostic).
-BULK_ENDPOINTS = ["allSetCards", "allSTCards", "allPromoCards"]
+BULK_ENDPOINTS = ["allSetCards", "allSTCards", "allPromos"]
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 

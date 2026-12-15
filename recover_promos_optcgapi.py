@@ -24,7 +24,7 @@ import requests
 
 from database import get_db
 
-URL = "https://optcgapi.com/api/allPromoCards/"
+URL = "https://optcgapi.com/api/allPromos/"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 
