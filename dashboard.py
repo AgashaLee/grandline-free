@@ -2265,17 +2265,22 @@ def render_set_page(prefix: str) -> bytes | None:
 _SPOILER_FAMILIES = ("OP", "EB", "PRB", "ST")
 _FAMILY_LABEL = {"OP": "Main Booster", "EB": "Extra Booster",
                  "PRB": "Premium Booster", "ST": "Starter Deck"}
+# How many of the newest sets to feature per family. Starter decks usually
+# release in pairs (e.g. ST-37 + ST-38 together), so show the two newest.
+_FAMILY_SHOW = {"ST": 2}
 _PFX_RE = re.compile(r"^([A-Z]+?)(\d+)$")
 
 
 def _latest_set_prefixes(db) -> list[str]:
-    """The newest card_id prefix in each spotlighted family (e.g. OP17, EB04,
-    PRB02, ST36), returned in family display order.
+    """The newest card_id prefix(es) in each spotlighted family (e.g. OP17, EB04,
+    PRB02, ST38), returned in family display order. Most families show their one
+    newest set; starter decks show the two newest (they release in pairs), per
+    _FAMILY_SHOW.
 
     Fully automatic: the daily importer (add_new_set) inserts a higher-numbered
     set on its own, and this picks it up with no manual change -- that's what
     makes the /spoilers page self-updating."""
-    best: dict[str, tuple[str, int]] = {}
+    by_fam: dict[str, list[tuple[str, int]]] = {}
     for (pfx,) in db.execute(
             "SELECT DISTINCT substr(card_id,1,instr(card_id,'-')-1) AS pfx "
             "FROM cards WHERE instr(card_id,'-')>0"):
@@ -2285,9 +2290,12 @@ def _latest_set_prefixes(db) -> list[str]:
         fam, num = m.group(1), int(m.group(2))
         if fam not in _SPOILER_FAMILIES:
             continue
-        if fam not in best or num > best[fam][1]:
-            best[fam] = (pfx, num)
-    return [best[f][0] for f in _SPOILER_FAMILIES if f in best]
+        by_fam.setdefault(fam, []).append((pfx, num))
+    out: list[str] = []
+    for fam in _SPOILER_FAMILIES:
+        sets = sorted(by_fam.get(fam, []), key=lambda t: t[1], reverse=True)
+        out.extend(pfx for pfx, _ in sets[:_FAMILY_SHOW.get(fam, 1)])
+    return out
 
 
 def render_spoilers() -> bytes | None:
