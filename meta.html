@@ -172,6 +172,12 @@
       font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 13px; line-height: 1.7;
     }
     .text-decklist h3 { font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600; margin-bottom: 16px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.5px; }
+    .text-decklist .decklist-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .text-decklist .decklist-head h3 { margin-bottom: 0; }
+    .copy-deck-btn { font-family: 'Inter', sans-serif; background: var(--gold); color: #1a1200; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 700; font-size: 13px; cursor: pointer; transition: filter .15s, background .15s; white-space: nowrap; }
+    .copy-deck-btn:hover { filter: brightness(1.08); }
+    .copy-deck-btn.copied { background: #22c55e; color: #fff; }
+    .copy-hint { font-family: 'Inter', sans-serif; font-size: 12px; color: var(--muted); margin: -4px 0 16px; text-transform: none; letter-spacing: 0; }
     .text-decklist .card-line { display: flex; align-items: center; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
     .text-decklist .card-line:last-child { border-bottom: none; }
     .text-decklist .qty { color: var(--gold); font-weight: 600; min-width: 24px; }
@@ -645,7 +651,11 @@
         </div>
 
         <div class="text-decklist">
-          <h3>Decklist (Text Format)</h3>
+          <div class="decklist-head">
+            <h3>Decklist (Text Format)</h3>
+            <button class="copy-deck-btn" title="Copy the decklist to paste into sims and deck apps" onclick='copyDeck(${JSON.stringify(deck.id)}, this)'>📋 Copy deck</button>
+          </div>
+          <div class="copy-hint">Copies every card as <code>4xOP01-016</code> lines (leader first) — paste into most OPTCG sims &amp; deck apps.</div>
           ${sortedCards.map((c, i) => `
             <div class="card-line ${c.card_id === deck.leader_id ? 'leader-line' : ''}">
               <span class="qty">${c.quantity}x</span>
@@ -681,6 +691,46 @@
       sortedCards.forEach((c, i) => {
         fillCardImg(document.getElementById('img-' + i), c.card_id, `alt="${c.card_id}" style="width:100%;display:block;"`, true);
       });
+    }
+
+    // Build the portable text decklist: leader first, then codes sorted, as
+    // "<qty>x<CODE>" lines (the format most OPTCG sims & deck apps import).
+    function deckToText(deck) {
+      const sorted = [...deck.cards].sort((a, b) => {
+        if (a.card_id === deck.leader_id) return -1;
+        if (b.card_id === deck.leader_id) return 1;
+        return a.card_id.localeCompare(b.card_id);
+      });
+      return sorted.map(c => `${c.quantity}x${c.card_id}`).join('\n');
+    }
+
+    function copyDeck(deckId, btn) {
+      const deck = globalDecks.find(d => d.id === deckId);
+      if (!deck) return;
+      const text = deckToText(deck);
+      const flash = () => {
+        const orig = btn.innerHTML;
+        btn.innerHTML = '✅ Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('copied'); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(flash).catch(() => fallbackCopy(text, flash));
+      } else {
+        fallbackCopy(text, flash);
+      }
+    }
+
+    function fallbackCopy(text, done) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.setAttribute('readonly', '');
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
     }
 
     function loadCatalog() {
