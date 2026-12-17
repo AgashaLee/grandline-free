@@ -667,7 +667,6 @@ def api_database(payload: dict) -> dict:
     # show a price for each version. Table may not exist yet -> treat as none.
     try:
         vmap: dict[str, list[dict]] = {}
-        base_img: dict[str, str] = {}   # correct plain-base image per card
         for r in db.execute(
                 """SELECT card_id, variant_label, rarity, market_price, is_base, image_url
                      FROM card_variants WHERE market_price IS NOT NULL"""):
@@ -676,12 +675,11 @@ def api_database(payload: dict) -> dict:
                 "price": r["market_price"], "is_base": r["is_base"],
                 "image": r["image_url"],
             })
-            if r["is_base"] and r["image_url"]:
-                base_img[r["card_id"]] = r["image_url"]
+        # The catalog's image_url can be a parallel by mistake; show the same
+        # featured print the card page does (plain base, else dearest with art)
+        # so the grid, set/leader thumbnails and the detail page all match.
+        base_img = _base_image_map(db, [c["card_id"] for c in cards])
         for c in cards:
-            # The catalog's image_url can be a parallel by mistake; prefer the
-            # plain-base image from card_variants so the grid + popup base art
-            # matches what Market Watch shows.
             if base_img.get(c["card_id"]):
                 c["image_url"] = base_img[c["card_id"]]
             vs = vmap.get(c["card_id"])
@@ -2106,25 +2104,29 @@ def _event_date_key(s) -> _dt.date:
 
 
 def _base_image_map(db, card_ids) -> dict[str, str]:
-    """card_id -> its plain-base printing image from card_variants, matching the
-    override the database grid (api_database) and card page apply. Server-rendered
-    thumbnails (set / leader / spoilers pages) read cards.image_url directly, which
+    """card_id -> the image the card's own detail page features, so every surface
+    (database grid, set / leader / spoilers thumbnails, and the card page) shows
+    the same art. Server-rendered thumbnails otherwise read cards.image_url, which
     for some cards (esp. promos) is an older self-hosted print, so their thumbnail
-    can differ from the card's own detail image. Overriding with this map keeps
-    every surface showing the same base art. Only priced base variants, exactly
-    like api_database, so thumbnails match what the grid shows."""
+    could differ from the detail image.
+
+    Mirrors render_card_page's featured printing: of a card's card_variants rows
+    that have art, the plain-base one, else the dearest printing (is_base DESC,
+    price DESC). A card with no priced printing isn't in the map, so the caller
+    keeps cards.image_url -- which the detail page also falls back to."""
     ids = list({cid for cid in card_ids if cid})
     out: dict[str, str] = {}
     CH = 400
     for i in range(0, len(ids), CH):
         chunk = ids[i:i + CH]
         q = ("SELECT card_id, image_url FROM card_variants "
-             "WHERE is_base=1 AND image_url IS NOT NULL AND market_price IS NOT NULL "
-             "AND card_id IN (%s)" % ",".join("?" * len(chunk)))
+             "WHERE image_url IS NOT NULL AND image_url<>'' AND card_id IN (%s) "
+             "ORDER BY card_id, is_base DESC, market_price DESC"
+             % ",".join("?" * len(chunk)))
         try:
             for cid, url in db.execute(q, chunk):
-                if url:
-                    out[cid] = url
+                if cid not in out and url:
+                    out[cid] = url   # first row per card = featured printing with art
         except Exception:
             break   # card_variants not seeded -> fall back to cards.image_url
     return out
