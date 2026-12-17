@@ -1779,6 +1779,16 @@ def _printings(db, code: str, c: dict) -> list[dict]:
         rows.append({"label": "Base", "rarity": c.get("rarity") or "",
                      "image": c.get("image_url") or "", "price": c.get("market_price"),
                      "is_base": 1})
+    else:
+        # Surface the card's own self-hosted artwork as an extra selectable version
+        # when it differs from every optcgapi printing above -- e.g. a promo whose
+        # common illustrated ("anime") art we host but whose only priced printings
+        # are live-action reprints (P-047). Durable: it comes from cards.image_url,
+        # not the optcgapi-rebuilt card_variants, so a reseed can't drop it.
+        own = (c.get("image_url") or "").strip()
+        if own and own.lower() not in {(r["image"] or "").strip().lower() for r in rows}:
+            rows.append({"label": "Illustration", "rarity": c.get("rarity") or "",
+                         "image": own, "price": None, "is_base": 0})
     return rows
 
 
