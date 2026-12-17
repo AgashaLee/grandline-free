@@ -1859,7 +1859,15 @@ def render_card_page(code: str) -> bytes | None:
     # Per-printing prices: pick a featured version for the headline, but keep
     # each version's own price so switching art switches the price too.
     prints = _printings(db, code, c)
-    featured = next((p for p in prints if p["is_base"]), prints[0])
+    # Featured printing drives the headline art + price. Prefer a plain-base
+    # printing that actually HAS art, then any printing with art, so the hero
+    # image matches the grid/set thumbnail (_base_image_map uses the same rule)
+    # instead of falling back to a stale self-hosted print when the dearest base
+    # printing happens to have no art (some promos list an imageless pack print).
+    featured = (next((p for p in prints if p["is_base"] and p["image"]), None)
+                or next((p for p in prints if p["image"]), None)
+                or next((p for p in prints if p["is_base"]), None)
+                or prints[0])
     if featured["price"] is not None:
         price = featured["price"]  # keep title/description in sync with the headline
     price_html = ""
