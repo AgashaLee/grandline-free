@@ -2105,6 +2105,31 @@ def _event_date_key(s) -> _dt.date:
     return _dt.date.min
 
 
+def _base_image_map(db, card_ids) -> dict[str, str]:
+    """card_id -> its plain-base printing image from card_variants, matching the
+    override the database grid (api_database) and card page apply. Server-rendered
+    thumbnails (set / leader / spoilers pages) read cards.image_url directly, which
+    for some cards (esp. promos) is an older self-hosted print, so their thumbnail
+    can differ from the card's own detail image. Overriding with this map keeps
+    every surface showing the same base art. Only priced base variants, exactly
+    like api_database, so thumbnails match what the grid shows."""
+    ids = list({cid for cid in card_ids if cid})
+    out: dict[str, str] = {}
+    CH = 400
+    for i in range(0, len(ids), CH):
+        chunk = ids[i:i + CH]
+        q = ("SELECT card_id, image_url FROM card_variants "
+             "WHERE is_base=1 AND image_url IS NOT NULL AND market_price IS NOT NULL "
+             "AND card_id IN (%s)" % ",".join("?" * len(chunk)))
+        try:
+            for cid, url in db.execute(q, chunk):
+                if url:
+                    out[cid] = url
+        except Exception:
+            break   # card_variants not seeded -> fall back to cards.image_url
+    return out
+
+
 def render_leader_page(code: str) -> bytes | None:
     db = get_db()
     c = db.execute("SELECT card_id,name,set_name,card_color,image_url,card_text,market_price FROM cards WHERE card_id=?",
@@ -2119,6 +2144,9 @@ def render_leader_page(code: str) -> bytes | None:
         "SELECT leader_image FROM meta_decks WHERE leader_id=? AND leader_image<>'' LIMIT 1",
         (code,)).fetchone()
     img = (c["image_url"] if c and c["image_url"] else (img[0] if img else ""))
+    _lead_base = _base_image_map(db, [code]).get(code)
+    if _lead_base:
+        img = _lead_base   # match the leader's own /card detail image
     wins = db.execute("SELECT COUNT(*) FROM meta_decks WHERE leader_id=? AND "
                       "(players LIKE '%1st%' OR players LIKE '%Winner%' OR players LIKE '%Champion%')",
                       (code,)).fetchone()[0]
@@ -2143,9 +2171,10 @@ def render_leader_page(code: str) -> bytes | None:
         "JOIN meta_decks d ON d.id=mdc.deck_id LEFT JOIN cards ca ON ca.card_id=mdc.card_id "
         "WHERE d.leader_id=? AND mdc.card_id<>? GROUP BY mdc.card_id ORDER BY decks DESC LIMIT 12",
         (code, code)).fetchall()
+    _used_base = _base_image_map(db, [u["cid"] for u in used])
     minis = "".join(
         f'<a class="mini" href="/card/{_h(u["cid"])}">'
-        f'<img src="{_h(u["img"])}" alt="{_h(_clean_card_name(u["nm"]) or u["cid"])}" loading="lazy">'
+        f'<img src="{_h(_used_base.get(u["cid"]) or u["img"])}" alt="{_h(_clean_card_name(u["nm"]) or u["cid"])}" loading="lazy">'
         f'<div class="nm">{_h(_clean_card_name(u["nm"]) or u["cid"])}</div>'
         f'<div class="u">{u["decks"]}/{n} decks</div></a>' for u in used if u["img"])
     used_html = (f'<div class="box"><h2>Most-used cards in {_h(name)} decks</h2>'
@@ -2227,6 +2256,10 @@ def render_set_page(prefix: str) -> bytes | None:
     rows = [dict(r) for r in rows]
     set_name = _set_name_for(db, prefix)
     n = len(rows)
+    base_img = _base_image_map(db, [r["card_id"] for r in rows])
+    for r in rows:
+        if base_img.get(r["card_id"]):
+            r["image_url"] = base_img[r["card_id"]]
     minis = "".join(
         f'<a class="mini" href="/card/{_h(r["card_id"])}">'
         + (f'<img src="{_h(r["image_url"])}" alt="{_h(_clean_card_name(r["name"]) or r["card_id"])} '
@@ -2314,6 +2347,10 @@ def render_spoilers() -> bytes | None:
         if not rows:
             continue
         rows = [dict(r) for r in rows]
+        base_img = _base_image_map(db, [r["card_id"] for r in rows])
+        for r in rows:
+            if base_img.get(r["card_id"]):
+                r["image_url"] = base_img[r["card_id"]]
         set_name = _set_name_for(db, pfx)
         fam = _PFX_RE.match(pfx).group(1)
         label = _FAMILY_LABEL.get(fam, "Set")
