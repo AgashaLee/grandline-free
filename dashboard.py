@@ -1760,7 +1760,17 @@ def render_about() -> bytes:
 # the priced live-action printing. Keep this tight: only hand-verified codes. The
 # broad "add whenever the URL differs" rule pulled in placeholders ("NOW DESIGNING",
 # e.g. P-140) and same-art-different-scan duplicates (e.g. P-147), so we allowlist.
-_ILLUSTRATION_ONLY = {"P-047"}
+_ILLUSTRATION_ONLY = {
+    # Premium Card Collection illustrated promos: optcgapi only prices the
+    # live-action reprint, so our illustrated ("anime") self-host is a genuinely
+    # distinct version worth offering. (Verified by eye 2026-12-18.)
+    "P-047",  # Monkey.D.Luffy (Leader)
+    "P-048",  # Arlong
+    "P-049",  # Usopp
+    "P-050",  # Sanji
+    "P-051",  # Shanks
+    "P-056",  # Roronoa Zoro
+}
 
 
 def _printings(db, code: str, c: dict) -> list[dict]:
