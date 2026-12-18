@@ -1755,6 +1755,14 @@ def render_about() -> bytes:
         f"{_SITE_URL}/about", body)
 
 
+# Promos whose self-hosted /assets/cards/<code>.jpg is a genuinely distinct,
+# FINISHED illustration worth offering as an extra "Illustration" version next to
+# the priced live-action printing. Keep this tight: only hand-verified codes. The
+# broad "add whenever the URL differs" rule pulled in placeholders ("NOW DESIGNING",
+# e.g. P-140) and same-art-different-scan duplicates (e.g. P-147), so we allowlist.
+_ILLUSTRATION_ONLY = {"P-047"}
+
+
 def _printings(db, code: str, c: dict) -> list[dict]:
     """All priced printings for a card (base first, then dearest), each with its
     own label, image and price — so the page can show a price per version
@@ -1779,12 +1787,15 @@ def _printings(db, code: str, c: dict) -> list[dict]:
         rows.append({"label": "Base", "rarity": c.get("rarity") or "",
                      "image": c.get("image_url") or "", "price": c.get("market_price"),
                      "is_base": 1})
-    else:
+    elif code in _ILLUSTRATION_ONLY:
         # Surface the card's own self-hosted artwork as an extra selectable version
-        # when it differs from every optcgapi printing above -- e.g. a promo whose
-        # common illustrated ("anime") art we host but whose only priced printings
-        # are live-action reprints (P-047). Durable: it comes from cards.image_url,
-        # not the optcgapi-rebuilt card_variants, so a reseed can't drop it.
+        # for a FEW hand-verified promos whose common illustrated ("anime") art we
+        # host but whose only priced printings are live-action reprints (P-047).
+        # Allowlisted on purpose: our /assets/cards/<code>.jpg differs from the
+        # optcgapi printing for most promos, but usually it's either the SAME art in
+        # a different scan (duplicate) or an unfinished "NOW DESIGNING" placeholder
+        # (e.g. P-140), so auto-adding every difference surfaced junk. Durable: it
+        # comes from cards.image_url, not the optcgapi-rebuilt card_variants.
         own = (c.get("image_url") or "").strip()
         if own and own.lower() not in {(r["image"] or "").strip().lower() for r in rows}:
             rows.append({"label": "Illustration", "rarity": c.get("rarity") or "",
