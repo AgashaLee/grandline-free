@@ -329,6 +329,23 @@
       return (p || '').toLowerCase().startsWith('1st') ? 'placement-1st' : 'placement-other';
     }
 
+    // Sortable value for a deck's date. Handles both styles the API returns:
+    // West "11th December 2026" and JP ISO "2026-12-13". Unknown -> 0 (sinks).
+    const _MONTHS = {january:0,february:1,march:2,april:3,may:4,june:5,july:6,
+                     august:7,september:8,october:9,november:10,december:11};
+    function deckDateVal(s) {
+      if (!s) return 0;
+      s = s.trim();
+      let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+      m = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s+(\d{4})/);
+      if (m) {
+        const mo = _MONTHS[m[2].toLowerCase()];
+        if (mo !== undefined) return Date.UTC(+m[3], mo, +m[1]);
+      }
+      return 0;
+    }
+
     const JP_COLOR = {'赤':'Red','青':'Blue','緑':'Green','紫':'Purple','黄':'Yellow','黒':'Black'};
     const JP_LEADER = {
       'ミホーク':'Mihawk','ルフィ':'Luffy','エネル':'Enel','エース':'Ace','ロビン':'Robin',
@@ -587,6 +604,9 @@
           return text.includes(search);
         });
       }
+
+      // Newest tournaments first (DB order would otherwise show oldest first).
+      filtered.sort((a, b) => deckDateVal(b.event_date) - deckDateVal(a.event_date));
 
       const tbody = document.getElementById('deck-tbody');
       tbody.innerHTML = '';
