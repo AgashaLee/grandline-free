@@ -72,10 +72,11 @@ def seed(max_tournaments: int = 30, per_tournament: int = 8, total_cap: int = 30
         print("No decks fetched — leaving the existing Meta data untouched.")
         return 0
 
-    # Rebuild ONLY the West decks; JP (country='JP') must survive this refresh.
+    # Rebuild ONLY our own West rows ('play-%'); the gumgum West source ('gg-%')
+    # and the JP decks (country='JP') must survive this refresh.
     db.execute("DELETE FROM meta_deck_cards WHERE deck_id IN "
-               "(SELECT id FROM meta_decks WHERE country = 'West')")
-    db.execute("DELETE FROM meta_decks WHERE country = 'West'")
+               "(SELECT id FROM meta_decks WHERE country = 'West' AND id LIKE 'play-%')")
+    db.execute("DELETE FROM meta_decks WHERE country = 'West' AND id LIKE 'play-%'")
     for d in decks:
         db.execute(
             """INSERT OR REPLACE INTO meta_decks
