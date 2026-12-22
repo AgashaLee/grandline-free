@@ -2098,14 +2098,19 @@ def render_card_page(code: str) -> bytes | None:
             "price": f'{float(featured["price"]):.2f}',
             "priceCurrency": "USD",
             "availability": "https://schema.org/InStock",
+            "itemCondition": "https://schema.org/NewCondition",
+            "priceValidUntil": (_dt.date.today() + _dt.timedelta(days=30)).isoformat(),
             "url": canonical,
         }
+    # Breadcrumb mirrors the on-page trail (Home / Card Database / Set / Card) so
+    # Google can show the set level in the breadcrumb rich result.
     crumbs = {
         "@context": "https://schema.org", "@type": "BreadcrumbList",
         "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{_SITE_URL}/"},
             {"@type": "ListItem", "position": 2, "name": "Card Database", "item": f"{_SITE_URL}/database"},
-            {"@type": "ListItem", "position": 3, "name": f"{name} ({code})", "item": canonical},
+            {"@type": "ListItem", "position": 3, "name": set_disp, "item": f"{_SITE_URL}/set/{code.split('-')[0]}"},
+            {"@type": "ListItem", "position": 4, "name": f"{name} ({code})", "item": canonical},
         ],
     }
     # FAQPage structured data from the same Q&As shown on the page (text must
