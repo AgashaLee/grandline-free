@@ -2092,14 +2092,20 @@ def render_card_page(code: str) -> bytes | None:
     }
     if main_src:
         product["image"] = main_src
-    if featured["price"] is not None:
+    # Only emit the Offer when we also have a card image: Google's merchant-listing
+    # validation requires an "image" on a priced Product, so a priced-but-imageless
+    # card would otherwise throw a "Missing field image" error. validFrom clears the
+    # non-critical "Missing validFrom" hint; priceValidUntil bounds the price window.
+    if featured["price"] is not None and main_src:
+        _today = _dt.date.today()
         product["offers"] = {
             "@type": "Offer",
             "price": f'{float(featured["price"]):.2f}',
             "priceCurrency": "USD",
             "availability": "https://schema.org/InStock",
             "itemCondition": "https://schema.org/NewCondition",
-            "priceValidUntil": (_dt.date.today() + _dt.timedelta(days=30)).isoformat(),
+            "validFrom": _today.isoformat(),
+            "priceValidUntil": (_today + _dt.timedelta(days=30)).isoformat(),
             "url": canonical,
         }
     # Breadcrumb mirrors the on-page trail (Home / Card Database / Set / Card) so
